@@ -14,14 +14,13 @@ import (
 
 type (
 	ReqParams struct {
-		Query string `json:"q" form:"q"`
-		//Exact      bool     `json:"exact"`
-		RevComp    bool     `json:"revComp"`
+		Query      string   `json:"q" form:"q"`
+		SearchMode string   `json:"searchMode" form:"searchMode"`
+		UseCache   string   `json:"cache" form:"cache"`
 		Datasets   []string `json:"datasets"`
 		Page       int      `json:"page" form:"page"`
 		PageSize   int      `json:"pageSize" form:"pageSize"`
-		SearchMode string   `json:"searchMode" form:"searchMode"`
-		UseCache   string   `json:"cache" form:"cache"`
+		RevComp    bool     `json:"revComp"`
 	}
 
 	MotifsToGenesReqParams struct {
