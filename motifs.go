@@ -11,14 +11,11 @@ import (
 	"github.com/antonybholmes/go-sys/db"
 	"github.com/antonybholmes/go-sys/log"
 	"github.com/antonybholmes/go-sys/query"
+
+	sysdb "github.com/antonybholmes/go-sys/db"
 )
 
 type (
-	Paging struct {
-		Page     int `json:"page"`
-		Pages    int `json:"pages,omitempty"`
-		PageSize int `json:"pageSize"`
-	}
 
 	// Dataset struct {
 	// 	DatasetCount
@@ -48,9 +45,9 @@ type (
 	}
 
 	MotifSearchResult struct {
-		Paging *Paging  `json:"paging"`
-		Motifs []*Motif `json:"motifs"`
-		Total  int      `json:"total"`
+		Paging *sysdb.RecordStats `json:"paging"`
+		Motifs []*Motif           `json:"motifs"`
+		Total  int                `json:"total"`
 	}
 )
 
@@ -223,12 +220,14 @@ const (
 		OFFSET :offset;`
 
 	BoolCountSql = `SELECT DISTINCT
-		m.public_dataset_id,
+		m.dataset_public_id,
+		m.dataset_name,
 		COUNT(m.id) AS total 
 		FROM (
 			-- Direct match on motifs.id
 			SELECT 
-			d.public_id AS public_dataset_id,
+			d.public_id AS dataset_public_id,
+			d.name AS dataset_name,
 			m.id
 			FROM motifs m
 			JOIN datasets d ON m.dataset_id = d.id
@@ -239,7 +238,7 @@ const (
 
 			-- search datasets
 			SELECT 
-			d.public_id AS public_dataset_id,
+			d.public_id AS dataset_public_id,
 			d.name AS dataset_name,
 			m.id
 			FROM motifs m
@@ -247,7 +246,7 @@ const (
 			JOIN temp_datasets td ON d.public_id = td.id
 			WHERE <<DATASETS>>
 		) AS m
-		GROUP BY m.public_dataset_id;`
+		GROUP BY m.dataset_public_id;`
 
 	BoolSearchSql = `SELECT DISTINCT
 		m.dataset_public_id,
@@ -290,7 +289,7 @@ const (
 			WHERE <<DATASETS>>
 		) AS m
 		ORDER BY 
-			m.public_dataset_id, 
+			m.dataset_public_id, 
 			m.motif_id
 		LIMIT :limit 
 		OFFSET :offset;`
@@ -320,6 +319,13 @@ const (
 		ORDER BY 
 			tq.id, g.name`
 )
+
+func NewMotifSearchResult(stats *sysdb.RecordStats) *MotifSearchResult {
+	return &MotifSearchResult{
+		Paging: stats,
+		Motifs: make([]*Motif, 0, 20),
+	}
+}
 
 func NewMotifDB(file string) *MotifDB {
 	return &MotifDB{file: file,
@@ -364,13 +370,13 @@ func (mdb *MotifDB) Datasets() ([]*Dataset, error) {
 
 func (mdb *MotifDB) Search(queries []string,
 	datasets []string,
-	paging *Paging,
+	paging *sysdb.RecordPage,
 	revComp bool) (*MotifSearchResult, error) {
 	// clamp page number
-	paging.Page = max(paging.Page, 1)
+	//paging.Page = max(paging.Page, 1)
 
-	// clamp page size
-	paging.PageSize = min(max(paging.PageSize, MinPageSize), MaxRecords)
+	//// clamp page size
+	//paging.PageSize = min(max(paging.PageSize, MinPageSize), MaxRecords)
 
 	// key := fmt.Sprintf("q:%s:d:%s:p:%d:ps:%d:rev:%t",
 	// 	strings.Join(queries, ","),
@@ -383,11 +389,6 @@ func (mdb *MotifDB) Search(queries []string,
 	// 	log.Debug().Msgf("motif cache hit for key %s", key)
 	// 	return cached.(*MotifSearchResult), nil
 	// }
-
-	result := MotifSearchResult{Total: 0,
-		Paging: paging,
-
-		Motifs: make([]*Motif, 0, 20)}
 
 	log.Debug().Msgf("motif %v", queries)
 
@@ -459,6 +460,7 @@ func (mdb *MotifDB) Search(queries []string,
 
 	defer rows.Close()
 
+	total := 0
 	for rows.Next() {
 		var dataset Dataset
 
@@ -468,12 +470,15 @@ func (mdb *MotifDB) Search(queries []string,
 			return nil, err
 		}
 
-		result.Total += dataset.MotifCount
+		total += dataset.MotifCount
 	}
 
-	log.Debug().Msgf("total motifs found: %d", result.Total)
+	log.Debug().Msgf("total motifs found: %d", total)
 
-	paging.Pages = (result.Total + paging.PageSize - 1) / paging.PageSize
+	stats := sysdb.NewRecordStats(total, paging.PageSize)
+	result := NewMotifSearchResult(stats)
+
+	//paging.Pages = (result.Total + paging.PageSize - 1) / paging.PageSize
 
 	// rows, err := tx.Query(SearchSql,
 	// 	sql.Named("id", search),
@@ -493,20 +498,20 @@ func (mdb *MotifDB) Search(queries []string,
 
 	defer rows.Close()
 
-	return mdb.processRows(tx, rows, revComp, &result)
+	return mdb.processRows(tx, rows, revComp, result)
 }
 
 // More complex boolean search
 func (mdb *MotifDB) BoolSearch(q string,
 	datasets []string,
-	paging *Paging,
+	paging *sysdb.RecordPage,
 	revComp bool) (*MotifSearchResult, error) {
 
 	// clamp page number
-	paging.Page = max(paging.Page, 1) //sys.Clamp(page.Page, 1, 1000)
+	//paging.Page = max(paging.Page, 1) //sys.Clamp(page.Page, 1, 1000)
 
 	// clamp page size
-	paging.PageSize = sys.Clamp(paging.PageSize, MinPageSize, MaxRecords)
+	//paging.PageSize = sys.Clamp(paging.PageSize, MinPageSize, MaxRecords)
 
 	// key := fmt.Sprintf("q:%s:d:%s:p:%d:ps:%d:rev:%t:mode:bool",
 	// 	q,
@@ -519,10 +524,6 @@ func (mdb *MotifDB) BoolSearch(q string,
 	// 	log.Debug().Msgf("motif cache hit for key %s", key)
 	// 	return cached.(*MotifSearchResult), nil
 	// }
-
-	result := MotifSearchResult{Total: 0,
-		Paging: paging,
-		Motifs: make([]*Motif, 0, 20)}
 
 	// rows, err := mdb.db.Query(SearchSql,
 	// 	sql.Named("id", search),
@@ -610,6 +611,8 @@ func (mdb *MotifDB) BoolSearch(q string,
 
 	defer rows.Close()
 
+	total := 0
+
 	for rows.Next() {
 		var dataset Dataset
 
@@ -619,11 +622,15 @@ func (mdb *MotifDB) BoolSearch(q string,
 			return nil, err
 		}
 
-		result.Total += dataset.MotifCount
+		total += dataset.MotifCount
 	}
 
 	// calculate total pages
-	paging.Pages = (result.Total + paging.PageSize - 1) / paging.PageSize
+	//paging.Pages = (result.Total + paging.PageSize - 1) / paging.PageSize
+
+	stats := sysdb.NewRecordStats(total, paging.PageSize)
+
+	result := NewMotifSearchResult(stats)
 
 	query = strings.Replace(BoolSearchSql, "<<MOTIFS>>", motifIdSql, 1)
 	query = strings.Replace(query, "<<DATASETS>>", datasetIdSql, 1)
@@ -640,7 +647,7 @@ func (mdb *MotifDB) BoolSearch(q string,
 
 	defer rows.Close()
 
-	return mdb.processRows(tx, rows, revComp, &result)
+	return mdb.processRows(tx, rows, revComp, result)
 }
 
 // both search methods use this to process rows and fetch weights
