@@ -356,13 +356,17 @@ func (mdb *MotifDB) Datasets() ([]*Dataset, error) {
 	for rows.Next() {
 		var dataset Dataset
 
-		err := rows.Scan(&dataset.PublicId, &dataset.Name, &dataset.MotifCount)
+		err := rows.Scan(&dataset.PublicID, &dataset.Name, &dataset.MotifCount)
 
 		if err != nil {
 			return nil, err
 		}
 
 		datasets = append(datasets, &dataset)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, err
 	}
 
 	return datasets, nil
@@ -464,7 +468,7 @@ func (mdb *MotifDB) Search(queries []string,
 	for rows.Next() {
 		var dataset Dataset
 
-		err := rows.Scan(&dataset.PublicId, &dataset.Name, &dataset.MotifCount)
+		err := rows.Scan(&dataset.PublicID, &dataset.Name, &dataset.MotifCount)
 
 		if err != nil {
 			return nil, err
@@ -616,7 +620,7 @@ func (mdb *MotifDB) BoolSearch(q string,
 	for rows.Next() {
 		var dataset Dataset
 
-		err := rows.Scan(&dataset.PublicId, &dataset.Name, &dataset.MotifCount)
+		err := rows.Scan(&dataset.PublicID, &dataset.Name, &dataset.MotifCount)
 
 		if err != nil {
 			return nil, err
@@ -667,9 +671,9 @@ func (mdb *MotifDB) processRows(
 		var motif Motif
 		motif.Dataset = &db.Entity{}
 
-		err := rows.Scan(&motif.Dataset.PublicId,
+		err := rows.Scan(&motif.Dataset.PublicID,
 			&motif.Dataset.Name,
-			&motif.PublicId,
+			&motif.PublicID,
 			&motif.MotifId,
 			&motif.Name,
 			&gene)
@@ -680,7 +684,7 @@ func (mdb *MotifDB) processRows(
 			return nil, err
 		}
 
-		if currentMotif == nil || motif.PublicId != currentMotif.PublicId {
+		if currentMotif == nil || motif.PublicID != currentMotif.PublicID {
 			// new motif, create a new Motif object
 			currentMotif = &motif
 			currentMotif.Genes = make([]string, 0, 10)
@@ -688,7 +692,7 @@ func (mdb *MotifDB) processRows(
 
 			// Add the motifs weights
 			weightRows, err := tx.Query(WeightsSql,
-				sql.Named("id", currentMotif.PublicId))
+				sql.Named("id", currentMotif.PublicID))
 
 			if err != nil {
 				return nil, err
