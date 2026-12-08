@@ -3,13 +3,15 @@ package motifs
 import (
 	"fmt"
 	"testing"
+
+	sysdb "github.com/antonybholmes/go-sys/db"
 )
 
 func TestGenes(t *testing.T) {
 
 	db := NewMotifDB("../data/modules/motifs/motifs.db")
 
-	page := Paging{
+	page := sysdb.RecordPage{
 		Page:     1,
 		PageSize: 100,
 	}
