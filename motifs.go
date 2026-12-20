@@ -28,12 +28,11 @@ type (
 	}
 
 	Motif struct {
-		db.Entity
-		Dataset *db.Entity `json:"dataset"`
-		MotifId string     `json:"motifId"`
-
+		Dataset *db.Entity  `json:"dataset"`
+		MotifId string      `json:"motifId"`
 		Genes   []string    `json:"genes"`
 		Weights [][]float64 `json:"weights"`
+		db.Entity
 	}
 
 	MotifToGeneMap map[string]Motif
