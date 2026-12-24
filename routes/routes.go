@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/antonybholmes/go-motifs"
-	"github.com/antonybholmes/go-motifs/motifsdb"
+	"github.com/antonybholmes/go-motifs/db"
 	sysdb "github.com/antonybholmes/go-sys/db"
 	"github.com/antonybholmes/go-sys/log"
 	"github.com/antonybholmes/go-sys/query"
@@ -81,7 +81,7 @@ func DatasetsRoute(c *gin.Context) {
 	// useCache := useCacheFromString(params.UseCache)
 
 	// Don't care about the errors, just plug empty list into failures
-	datasets, err := motifsdb.Instance().Datasets()
+	datasets, err := db.Datasets()
 
 	if err != nil {
 		c.Error(err)
@@ -128,7 +128,7 @@ func SearchRoute(c *gin.Context) {
 	if strings.HasPrefix(params.SearchMode, "adv") {
 		log.Debug().Msgf("bool search mode")
 
-		result, err = motifsdb.Instance().BoolSearch(q, params.Datasets, paging, false)
+		result, err = db.BoolSearch(q, params.Datasets, paging, false)
 	} else {
 		log.Debug().Msgf("bool search mode disabled")
 		queries := strings.Split(q, ",")
@@ -140,7 +140,7 @@ func SearchRoute(c *gin.Context) {
 			queriesTrimmed = append(queriesTrimmed, strings.TrimSpace(query))
 		}
 
-		result, err = motifsdb.Instance().Search(queriesTrimmed, params.Datasets, paging, false)
+		result, err = db.Search(queriesTrimmed, params.Datasets, paging, false)
 	}
 
 	if err != nil {
@@ -169,7 +169,7 @@ func MotifsToGenesRoute(c *gin.Context) {
 	// limit the number of IDs to the maximum allowed records
 	ids := params.Ids[0:min(len(params.Ids), motifs.MaxRecords)]
 
-	result, err := motifsdb.Instance().MotifsToGenes(ids)
+	result, err := db.MotifsToGenes(ids)
 
 	if err != nil {
 		log.Debug().Msgf("gene %s", err)
