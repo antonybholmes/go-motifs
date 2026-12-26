@@ -111,23 +111,12 @@ func SearchRoute(c *gin.Context) {
 
 	q = query.SanitizeQuery(q)
 
-	// // which datasets to search in
-	// datasets := sys.NewStringSet()
-
-	// for _, ds := range params.Datasets {
-	// 	datasets.Add(ds)
-	// }
-
-	//useCache := useCacheFromString(params.UseCache)
-
 	var result *motifs.MotifSearchResult
 
 	paging := sysdb.NewRecordPage(params.Page, params.PageSize)
 
 	// we can enable bool search mode for more complex queries
 	if strings.HasPrefix(params.SearchMode, "adv") {
-		log.Debug().Msgf("bool search mode")
-
 		result, err = db.BoolSearch(q, params.Datasets, paging, false)
 	} else {
 		log.Debug().Msgf("bool search mode disabled")
@@ -153,8 +142,6 @@ func SearchRoute(c *gin.Context) {
 
 	web.MakeDataResp(c, "",
 		result)
-
-	//web.MakeDataResp(c, "", mutationdbcache.GetInstance().List())
 }
 
 func MotifsToGenesRoute(c *gin.Context) {
@@ -181,6 +168,4 @@ func MotifsToGenesRoute(c *gin.Context) {
 
 	web.MakeDataResp(c, "",
 		result)
-
-	//web.MakeDataResp(c, "", mutationdbcache.GetInstance().List())
 }

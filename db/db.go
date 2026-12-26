@@ -762,12 +762,8 @@ func MotifsToGenes(ids []string) ([]*MotifToGene, error) {
 	}
 
 	for _, q := range ids {
-		_, err := stmt.Exec(sql.Named("query", q),
-			sql.Named("search", q+"%"))
-
-		log.Debug().Msgf("motif insert temp %s", q)
-
-		if err != nil {
+		if _, err := stmt.Exec(sql.Named("query", q),
+			sql.Named("search", q+"%")); err != nil {
 			log.Debug().Msgf("motif insert temp %s", err)
 			return nil, err
 		}
@@ -794,9 +790,7 @@ func MotifsToGenes(ids []string) ([]*MotifToGene, error) {
 
 	for rows.Next() {
 
-		err := rows.Scan(&id, &query, &publicId, &name)
-
-		if err != nil {
+		if err := rows.Scan(&id, &query, &publicId, &name); err != nil {
 			return nil, err
 		}
 
@@ -820,9 +814,7 @@ func MotifsToGenes(ids []string) ([]*MotifToGene, error) {
 
 func addTempDatasets(tx *sql.Tx, datasets []string) error {
 	// make temp table and insert datasets
-	_, err := tx.Exec(TempDatasetTableSql)
-
-	if err != nil {
+	if _, err := tx.Exec(TempDatasetTableSql); err != nil {
 		return err
 	}
 
@@ -835,9 +827,7 @@ func addTempDatasets(tx *sql.Tx, datasets []string) error {
 	defer stmt.Close()
 
 	for _, dataset := range datasets {
-		_, err := stmt.Exec(sql.Named("id", dataset))
-
-		if err != nil {
+		if _, err := stmt.Exec(sql.Named("id", dataset)); err != nil {
 			return err
 		}
 	}
