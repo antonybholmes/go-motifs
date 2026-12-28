@@ -7,7 +7,7 @@ import (
 	"github.com/antonybholmes/go-motifs"
 	"github.com/antonybholmes/go-motifs/db"
 	sysdb "github.com/antonybholmes/go-sys/db"
-	"github.com/antonybholmes/go-sys/log"
+	"github.com/antonybholmes/go-sys/env"
 	"github.com/antonybholmes/go-sys/query"
 
 	"github.com/antonybholmes/go-web"
@@ -34,29 +34,11 @@ var (
 	ErrSearchTooShort = errors.New("search too short")
 )
 
-// utility to convert cache param string to bool
-// default is true if empty
-// func useCacheFromString(s string) bool {
-// 	if s == "" {
-// 		return true
-// 	}
-
-// 	sLower := strings.ToLower(s)
-
-// 	if sLower == "1" || strings.HasPrefix(sLower, "t") || strings.HasPrefix(sLower, "y") {
-// 		return true
-// 	}
-
-// 	return false
-// }
-
 func ParseParamsFromPost(c *gin.Context) (*ReqParams, error) {
 
 	var params ReqParams
 
-	err := web.BindQueryAndJSON(c, &params)
-
-	if err != nil {
+	if err := web.BindQueryAndJSON(c, &params); err != nil {
 		return nil, err
 	}
 
@@ -64,12 +46,9 @@ func ParseParamsFromPost(c *gin.Context) (*ReqParams, error) {
 }
 
 func ParseMotifsToGenesParamsFromPost(c *gin.Context) (*MotifsToGenesReqParams, error) {
-
 	var params MotifsToGenesReqParams
 
-	err := web.BindQueryAndJSON(c, &params)
-
-	if err != nil {
+	if err := web.BindQueryAndJSON(c, &params); err != nil {
 		return nil, err
 	}
 
@@ -77,9 +56,6 @@ func ParseMotifsToGenesParamsFromPost(c *gin.Context) (*MotifsToGenesReqParams, 
 }
 
 func DatasetsRoute(c *gin.Context) {
-
-	// useCache := useCacheFromString(params.UseCache)
-
 	// Don't care about the errors, just plug empty list into failures
 	datasets, err := db.Datasets()
 
@@ -119,7 +95,7 @@ func SearchRoute(c *gin.Context) {
 	if strings.HasPrefix(params.SearchMode, "adv") {
 		result, err = db.BoolSearch(q, params.Datasets, paging, false)
 	} else {
-		log.Debug().Msgf("bool search mode disabled")
+		env.Debug().Msgf("bool search mode disabled")
 		queries := strings.Split(q, ",")
 
 		// trim spaces around each query
@@ -133,12 +109,12 @@ func SearchRoute(c *gin.Context) {
 	}
 
 	if err != nil {
-		log.Debug().Msgf("motif %s", err)
+		env.Debug().Msgf("motif %s", err)
 		c.Error(err)
 		return
 	}
 
-	log.Debug().Msgf("motif search result %v", result)
+	env.Debug().Msgf("motif search result %v", result)
 
 	web.MakeDataResp(c, "",
 		result)
@@ -159,12 +135,12 @@ func MotifsToGenesRoute(c *gin.Context) {
 	result, err := db.MotifsToGenes(ids)
 
 	if err != nil {
-		log.Debug().Msgf("gene %s", err)
+		env.Debug().Msgf("gene %s", err)
 		c.Error(err)
 		return
 	}
 
-	log.Debug().Msgf("gene search result %v", result)
+	env.Debug().Msgf("gene search result %v", result)
 
 	web.MakeDataResp(c, "",
 		result)

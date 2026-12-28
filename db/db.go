@@ -8,7 +8,7 @@ import (
 
 	"github.com/antonybholmes/go-sys"
 	"github.com/antonybholmes/go-sys/db"
-	"github.com/antonybholmes/go-sys/log"
+	"github.com/antonybholmes/go-sys/env"
 	"github.com/antonybholmes/go-sys/query"
 
 	sysdb "github.com/antonybholmes/go-sys/db"
@@ -24,6 +24,13 @@ type (
 		//cache *expirable.LRU[string, any]
 		file string
 	}
+
+	MotifToGene struct {
+		Q     string   `json:"q"`
+		Genes []string `json:"genes"`
+		Id    int      `json:"-"`
+	}
+
 	CacheMode string
 )
 
@@ -307,7 +314,6 @@ func NewMotifSearchResult(stats *sysdb.RecordStats) *motifs.MotifSearchResult {
 
 func NewMotifDB(file string) *MotifDB {
 	return &MotifDB{file: file,
-		//cache: expirable.NewLRU[string, any](CacheSize, nil, CacheExpiry),
 		db: sys.Must(sql.Open(db.Sqlite3DB, file+db.SqliteReadOnlySuffix))}
 }
 
@@ -320,12 +326,12 @@ func Datasets() ([]*motifs.Dataset, error) {
 
 	datasets := make([]*motifs.Dataset, 0, 20)
 
-	log.Debug().Msgf("motif %s", instance.file)
+	env.Debug().Msgf("motif %s", instance.file)
 
 	rows, err := instance.db.Query(DatasetsSql)
 
 	if err != nil {
-		log.Debug().Msgf("motif datasets query error: %s", err)
+		env.Debug().Msgf("motif datasets query error: %s", err)
 		return nil, err
 	}
 
@@ -334,9 +340,7 @@ func Datasets() ([]*motifs.Dataset, error) {
 	for rows.Next() {
 		var dataset motifs.Dataset
 
-		err := rows.Scan(&dataset.PublicID, &dataset.Name, &dataset.MotifCount)
-
-		if err != nil {
+		if err := rows.Scan(&dataset.PublicID, &dataset.Name, &dataset.MotifCount); err != nil {
 			return nil, err
 		}
 
@@ -372,7 +376,7 @@ func Search(queries []string,
 	// 	return cached.(*MotifSearchResult), nil
 	// }
 
-	log.Debug().Msgf("motif %v", queries)
+	env.Debug().Msgf("motif %v", queries)
 
 	// rows, err := mdb.db.Query(SearchSql,
 	// 	sql.Named("id", search),
@@ -386,12 +390,8 @@ func Search(queries []string,
 
 	defer tx.Rollback()
 
-	log.Debug().Msgf("creating temp table")
-
-	_, err = tx.Exec(TempQueriesTableSql)
-
-	if err != nil {
-		log.Debug().Msgf("motif create temp %s", err)
+	if _, err = tx.Exec(TempQueriesTableSql); err != nil {
+		env.Debug().Msgf("motif create temp %s", err)
 		return nil, err
 	}
 
@@ -402,35 +402,19 @@ func Search(queries []string,
 	}
 
 	for _, q := range queries {
-		_, err := stmt.Exec(sql.Named("query", q),
-			sql.Named("search", q+"%"))
-
-		if err != nil {
-			log.Debug().Msgf("motif insert temp %s", err)
+		if _, err := stmt.Exec(sql.Named("query", q), sql.Named("search", q+"%")); err != nil {
+			env.Debug().Msgf("motif insert temp %s", err)
 			return nil, err
 		}
 	}
 
 	stmt.Close()
 
-	err = addTempDatasets(tx, datasets)
-
-	if err != nil {
+	if err = addTempDatasets(tx, datasets); err != nil {
 		return nil, err
 	}
 
-	log.Debug().Msgf("queries inserted")
-
-	// for full text search, we append wildcard to search term
-	// to allow partial matches
-	// q := search + "*"
-
-	// original version without FTS prefix matching
-	//q := search + "%"
-
-	// row := tx.QueryRow(SearchNumRecordsSql,
-	// 	sql.Named("id", search),
-	// 	sql.Named("q", q))
+	env.Debug().Msgf("queries inserted")
 
 	rows, err := tx.Query(SearchNumRecordsSql)
 
@@ -446,16 +430,14 @@ func Search(queries []string,
 	for rows.Next() {
 		var dataset motifs.Dataset
 
-		err := rows.Scan(&dataset.PublicID, &dataset.Name, &dataset.MotifCount)
-
-		if err != nil {
+		if err := rows.Scan(&dataset.PublicID, &dataset.Name, &dataset.MotifCount); err != nil {
 			return nil, err
 		}
 
 		total += dataset.MotifCount
 	}
 
-	log.Debug().Msgf("total motifs found: %d", total)
+	env.Debug().Msgf("total motifs found: %d", total)
 
 	stats := sysdb.NewRecordStats(total, paging.PageSize)
 	result := NewMotifSearchResult(stats)
@@ -519,9 +501,7 @@ func BoolSearch(q string,
 
 	defer tx.Rollback()
 
-	err = addTempDatasets(tx, datasets)
-
-	if err != nil {
+	if err = addTempDatasets(tx, datasets); err != nil {
 		return nil, err
 	}
 
@@ -531,18 +511,19 @@ func BoolSearch(q string,
 		return nil, err
 	}
 
-	motifIdWhere, err := query.SqlBoolQueryFromTree(tree, func(placeholderIndex int, value string, addParens bool) string {
-		// for slqlite
-		ph := query.IndexedParam(placeholderIndex)
+	motifIdWhere, err := query.SqlBoolQueryFromTree(tree,
+		func(placeholderIndex int, value string, addParens bool) string {
+			// for slqlite
+			ph := query.IndexedParam(placeholderIndex)
 
-		// if not {
-		// 	return "(m.id NOT LIKE " + ph + " AND m.motif_id NOT LIKE " + ph + " AND m.motif_name NOT LIKE " + ph + ")"
-		// }
+			// if not {
+			// 	return "(m.id NOT LIKE " + ph + " AND m.motif_id NOT LIKE " + ph + " AND m.motif_name NOT LIKE " + ph + ")"
+			// }
 
-		// we use like even for exact matches to allow for case insensitivity
-		return query.AddParens("m.public_id = "+ph+" OR m.motif_id LIKE "+ph+" OR m.motif_name LIKE "+ph, addParens)
+			// we use like even for exact matches to allow for case insensitivity
+			return query.AddParens("m.public_id = "+ph+" OR m.motif_id LIKE "+ph+" OR m.motif_name LIKE "+ph, addParens)
 
-	})
+		})
 
 	if err != nil {
 		return nil, err
@@ -587,7 +568,7 @@ func BoolSearch(q string,
 	// records in total
 
 	if err != nil {
-		log.Debug().Msgf("bool search count error: %s", err)
+		env.Debug().Msgf("bool search count error: %s", err)
 		return nil, err
 	}
 
@@ -598,9 +579,7 @@ func BoolSearch(q string,
 	for rows.Next() {
 		var dataset motifs.Dataset
 
-		err := rows.Scan(&dataset.PublicID, &dataset.Name, &dataset.MotifCount)
-
-		if err != nil {
+		if err := rows.Scan(&dataset.PublicID, &dataset.Name, &dataset.MotifCount); err != nil {
 			return nil, err
 		}
 
@@ -617,7 +596,7 @@ func BoolSearch(q string,
 	query = strings.Replace(BoolSearchSql, "<<MOTIFS>>", motifIdSql, 1)
 	query = strings.Replace(query, "<<DATASETS>>", datasetIdSql, 1)
 
-	//log.Debug().Msgf("search sql: %s", searchSql)
+	//env.Debug().Msgf("search sql: %s", searchSql)
 
 	// make dynamic args list
 
@@ -649,16 +628,12 @@ func processRows(
 		var motif motifs.Motif
 		motif.Dataset = &db.Entity{}
 
-		err := rows.Scan(&motif.Dataset.PublicID,
+		if err := rows.Scan(&motif.Dataset.PublicID,
 			&motif.Dataset.Name,
 			&motif.PublicID,
 			&motif.MotifId,
 			&motif.Name,
-			&gene)
-
-		log.Debug().Msgf("processing motif: %v", motif)
-
-		if err != nil {
+			&gene); err != nil {
 			return nil, err
 		}
 
@@ -681,9 +656,7 @@ func processRows(
 			var a, c, g, t float64
 
 			for weightRows.Next() {
-				err := weightRows.Scan(&a, &c, &g, &t)
-
-				if err != nil {
+				if err := weightRows.Scan(&a, &c, &g, &t); err != nil {
 					return nil, err
 				}
 
@@ -715,7 +688,6 @@ func processRows(
 
 		// Add the genes
 		currentMotif.Genes = append(currentMotif.Genes, gene)
-
 	}
 
 	// check for errors from iterating over rows
@@ -725,12 +697,6 @@ func processRows(
 
 	return result, nil
 
-}
-
-type MotifToGene struct {
-	Q     string   `json:"q"`
-	Genes []string `json:"genes"`
-	Id    int      `json:"-"`
 }
 
 func MotifsToGenes(ids []string) ([]*MotifToGene, error) {
@@ -747,11 +713,9 @@ func MotifsToGenes(ids []string) ([]*MotifToGene, error) {
 
 	defer tx.Rollback()
 
-	log.Debug().Msgf("creating temp table")
+	env.Debug().Msgf("creating temp table")
 
-	_, err = tx.Exec(TempQueriesTableSql)
-
-	if err != nil {
+	if _, err = tx.Exec(TempQueriesTableSql); err != nil {
 		return nil, err
 	}
 
@@ -764,7 +728,7 @@ func MotifsToGenes(ids []string) ([]*MotifToGene, error) {
 	for _, q := range ids {
 		if _, err := stmt.Exec(sql.Named("query", q),
 			sql.Named("search", q+"%")); err != nil {
-			log.Debug().Msgf("motif insert temp %s", err)
+			env.Debug().Msgf("motif insert temp %s", err)
 			return nil, err
 		}
 	}
@@ -789,12 +753,9 @@ func MotifsToGenes(ids []string) ([]*MotifToGene, error) {
 	var currentGene *MotifToGene = nil
 
 	for rows.Next() {
-
 		if err := rows.Scan(&id, &query, &publicId, &name); err != nil {
 			return nil, err
 		}
-
-		log.Debug().Msgf("processing motif to gene: %v, id: %d, query: %s", name, id, query)
 
 		if currentGene == nil || id != currentGene.Id {
 			currentGene = &MotifToGene{Id: id, Q: query, Genes: make([]string, 0, 10)}
@@ -802,7 +763,6 @@ func MotifsToGenes(ids []string) ([]*MotifToGene, error) {
 		}
 
 		currentGene.Genes = append(currentGene.Genes, name)
-
 	}
 
 	if err := rows.Err(); err != nil {
