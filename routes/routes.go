@@ -68,15 +68,11 @@ func DatasetsRoute(c *gin.Context) {
 }
 
 func SearchRoute(c *gin.Context) {
-
 	params, err := ParseParamsFromPost(c)
-
 	if err != nil {
 		c.Error(err)
 		return
 	}
-
-	//log.Debug().Msgf("motif search %v", params)
 
 	q := params.Query
 
@@ -121,9 +117,7 @@ func SearchRoute(c *gin.Context) {
 }
 
 func MotifsToGenesRoute(c *gin.Context) {
-
 	params, err := ParseMotifsToGenesParamsFromPost(c)
-
 	if err != nil {
 		c.Error(err)
 		return
@@ -133,7 +127,6 @@ func MotifsToGenesRoute(c *gin.Context) {
 	ids := params.Ids[0:min(len(params.Ids), motifs.MaxRecords)]
 
 	result, err := db.MotifsToGenes(ids)
-
 	if err != nil {
 		env.Debug().Msgf("gene %s", err)
 		c.Error(err)
@@ -142,6 +135,5 @@ func MotifsToGenesRoute(c *gin.Context) {
 
 	env.Debug().Msgf("gene search result %v", result)
 
-	web.MakeDataResp(c, "",
-		result)
+	web.MakeDataResp(c, "", result)
 }
